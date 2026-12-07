@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FocusFlow — Interactive Workspace</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">⚡</div>
+        <div>
+          <h1>FocusFlow</h1>
+          <p class="subtitle">Workspace &amp; Productivity Hub</p>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="clock-pill" id="liveClock">--:--:--</div>
+        <button class="icon-btn" id="themeToggle" aria-label="Đổi giao diện Sáng/Tối" title="Đổi giao diện Sáng/Tối">
+          <span id="themeIcon">☀️</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="dashboard-grid">
+      <!-- Card 1: Task Manager -->
+      <section class="card card-tasks" aria-labelledby="tasks-heading">
+        <div class="card-header">
+          <div>
+            <h2 id="tasks-heading">Công việc (Tasks)</h2>
+            <span class="badge" id="taskStats">0 / 0 xong</span>
+          </div>
+          <button class="text-btn" id="clearCompletedBtn" type="button">Xoá đã xong</button>
+        </div>
+
+        <form class="task-form" id="taskForm">
+          <input
+            type="text"
+            id="taskInput"
+            placeholder="Thêm việc cần làm..."
+            autocomplete="off"
+            required
+          />
+          <select id="taskPriority" aria-label="Mức độ ưu tiên">
+            <option value="medium">Trung bình</option>
+            <option value="high">Cao</option>
+            <option value="low">Thấp</option>
+          </select>
+          <button class="primary-btn" type="submit">Thêm</button>
+        </form>
+
+        <div class="filter-bar" role="tablist" aria-label="Lọc công việc">
+          <button class="filter-btn active" data-filter="all" type="button">Tất cả</button>
+          <button class="filter-btn" data-filter="active" type="button">Đang làm</button>
+          <button class="filter-btn" data-filter="completed" type="button">Hoàn thành</button>
+        </div>
+
+        <ul class="task-list" id="taskList"></ul>
+      </section>
+
+      <!-- Card 2: Pomodoro Focus Timer -->
+      <section class="card card-timer" aria-labelledby="timer-heading">
+        <div class="card-header">
+          <h2 id="timer-heading">Pomodoro Timer</h2>
+          <span class="badge" id="sessionCount">0 phiên</span>
+        </div>
+
+        <div class="preset-bar">
+          <button class="preset-btn active" data-minutes="25" data-mode="focus" type="button">Tập trung 25p</button>
+          <button class="preset-btn" data-minutes="5" data-mode="short" type="button">Nghỉ ngắn 5p</button>
+          <button class="preset-btn" data-minutes="15" data-mode="long" type="button">Nghỉ dài 15p</button>
+        </div>
+
+        <div class="timer-ring-wrap">
+          <svg class="timer-ring" viewBox="0 0 180 180" aria-hidden="true">
+            <circle class="ring-bg" cx="90" cy="90" r="78" />
+            <circle class="ring-progress" id="timerProgress" cx="90" cy="90" r="78" />
+          </svg>
+          <div class="timer-display">
+            <div class="timer-time" id="timerDisplay">25:00</div>
+            <div class="timer-mode" id="timerModeLabel">Sẵn sàng tập trung</div>
+          </div>
+        </div>
+
+        <div class="timer-controls">
+          <button class="primary-btn" id="timerStartBtn" type="button">Bắt đầu</button>
+          <button class="secondary-btn" id="timerResetBtn" type="button">Đặt lại</button>
+        </div>
+      </section>
+
+      <!-- Card 3: Quick Calculator -->
+      <section class="card card-calc" aria-labelledby="calc-heading">
+        <div class="card-header">
+          <h2 id="calc-heading">Máy tính nhanh</h2>
+          <span class="badge" id="calcHistory">0</span>
+        </div>
+
+        <div class="calc-screen">
+          <div class="calc-expr" id="calcExpr">&nbsp;</div>
+          <div class="calc-value" id="calcValue">0</div>
+        </div>
+
+        <div class="calc-grid" id="calcGrid">
+          <button class="calc-btn fn" data-action="clear" type="button">C</button>
+          <button class="calc-btn fn" data-action="back" type="button">⌫</button>
+          <button class="calc-btn fn" data-value="%" type="button">%</button>
+          <button class="calc-btn op" data-value="/" type="button">÷</button>
+
+          <button class="calc-btn" data-value="7" type="button">7</button>
+          <button class="calc-btn" data-value="8" type="button">8</button>
+          <button class="calc-btn" data-value="9" type="button">9</button>
+          <button class="calc-btn op" data-value="*" type="button">×</button>
+
+          <button class="calc-btn" data-value="4" type="button">4</button>
+          <button class="calc-btn" data-value="5" type="button">5</button>
+          <button class="calc-btn" data-value="6" type="button">6</button>
+          <button class="calc-btn op" data-value="-" type="button">−</button>
+
+          <button class="calc-btn" data-value="1" type="button">1</button>
+          <button class="calc-btn" data-value="2" type="button">2</button>
+          <button class="calc-btn" data-value="3" type="button">3</button>
+          <button class="calc-btn op" data-value="+" type="button">+</button>
+
+          <button class="calc-btn span-2" data-value="0" type="button">0</button>
+          <button class="calc-btn" data-value="." type="button">.</button>
+          <button class="calc-btn eq" data-action="equals" type="button">=</button>
+        </div>
+      </section>
+
+      <!-- Card 4: Quick Notes -->
+      <section class="card card-notes" aria-labelledby="notes-heading">
+        <div class="card-header">
+          <h2 id="notes-heading">Ghi chú nhanh</h2>
+          <span class="badge" id="notesStatus">Tự động lưu</span>
+        </div>
+        <textarea
+          id="notesInput"
+          placeholder="Viết ý tưởng, checklist hoặc ghi chú nhanh tại đây... (tự động lưu vào trình duyệt)"
+        ></textarea>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>Hosted miễn phí trên GitHub Pages • Dữ liệu lưu cục bộ trên trình duyệt của bạn</span>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
