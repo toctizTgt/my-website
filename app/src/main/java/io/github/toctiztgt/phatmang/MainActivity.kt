@@ -18,6 +18,7 @@ import android.os.Looper
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.WindowInsets
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
@@ -111,14 +112,19 @@ class MainActivity : Activity() {
     }
 
     private fun startHotspot() {
+        if (Hub.overLimit()) {
+            Toast.makeText(this, "Đã chạm giới hạn dung lượng — hãy bấm Đặt lại số liệu hoặc tăng giới hạn.", Toast.LENGTH_LONG).show()
+            return
+        }
         saveWifiSettings(restartIfOn = false)
         startForegroundService(Intent(this, HotspotService::class.java))
     }
 
     private fun saveWifiSettings(restartIfOn: Boolean) {
-        val newName = nameInput.text.toString().trim().replace(Regex("[^A-Za-z0-9_-]"), "").take(20)
+        val newName = nameInput.text.toString().trim().replace(Regex("[^A-Za-z0-9 _-]"), "").take(22).trim()
         val newPass = passInput.text.toString().trim()
-        if (newName.isNotEmpty()) Hub.name = newName else nameInput.setText(Hub.name)
+        if (newName.isNotEmpty()) Hub.name = newName
+        nameInput.setText(Hub.name)
         if (newPass.length >= 8) {
             Hub.wifiPass = newPass
         } else {
@@ -304,6 +310,12 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(18), dp(16), dp(28))
+        }
+        scroll.setOnApplyWindowInsetsListener { v, insets ->
+            val top = if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.systemBars()).top else @Suppress("DEPRECATION") insets.systemWindowInsetTop
+            val bottom = if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.systemBars()).bottom else @Suppress("DEPRECATION") insets.systemWindowInsetBottom
+            v.setPadding(0, top, 0, bottom)
+            insets
         }
 
         // Header
@@ -533,6 +545,7 @@ class MainActivity : Activity() {
     private fun smallBtn(label: String, color: Int, onClick: () -> Unit) = Button(this).apply {
         text = label
         isAllCaps = false
+        isSingleLine = true
         textSize = 12f
         setTextColor(color)
         minHeight = 0

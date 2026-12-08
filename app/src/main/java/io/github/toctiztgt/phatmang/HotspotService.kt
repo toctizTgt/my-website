@@ -210,10 +210,12 @@ class HotspotService : Service(), WifiP2pManager.ChannelListener {
             Hub.status = "Tên hoặc mật khẩu Wi-Fi không hợp lệ."
             return
         }
-        // Remove any stale group first; createGroup fails with BUSY otherwise.
+        // Clear any pending discovery/stale group, then wait 400ms so the Wi-Fi HAL is not BUSY.
+        p2p.stopPeerDiscovery(ch, null)
+        p2p.cancelConnect(ch, null)
         p2p.removeGroup(ch, object : WifiP2pManager.ActionListener {
-            override fun onSuccess() = create(ch, config, useBand)
-            override fun onFailure(reason: Int) = create(ch, config, useBand)
+            override fun onSuccess() { main.postDelayed({ create(ch, config, useBand) }, 400) }
+            override fun onFailure(reason: Int) { main.postDelayed({ create(ch, config, useBand) }, 400) }
         })
     }
 
@@ -281,7 +283,7 @@ class HotspotService : Service(), WifiP2pManager.ChannelListener {
         val active = devices.count { it.active }
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle(if (Hub.running) Hub.ssid() else Hub.status)
+            .setContentTitle(if (Hub.running) Hub.displaySsid() else Hub.status)
             .setContentText("$active thiết bị đang dùng · tổng ${fmtBytes(devices.sumOf { it.total })}")
             .setContentIntent(open)
             .setOngoing(true)
@@ -301,8 +303,8 @@ class HotspotService : Service(), WifiP2pManager.ChannelListener {
 
         fun reasonText(r: Int) = when (r) {
             WifiP2pManager.P2P_UNSUPPORTED -> "máy không hỗ trợ Wi-Fi Direct"
-            WifiP2pManager.BUSY -> "Wi-Fi đang bận"
-            WifiP2pManager.ERROR -> "lỗi hệ thống, thử tắt/bật Wi-Fi hoặc chọn băng tần Tự động"
+            WifiP2pManager.BUSY -> "Wi-Fi đang bận — hãy tắt Điểm phát sóng hệ thống / Chia sẻ nhanh"
+            WifiP2pManager.ERROR -> "lỗi hệ thống, thử tắt/bật Wi-Fi hoặc chọn băng tần 2.4 GHz"
             else -> "mã lỗi $r"
         }
     }
