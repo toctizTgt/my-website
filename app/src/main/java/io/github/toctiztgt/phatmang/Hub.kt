@@ -2,6 +2,7 @@ package io.github.toctiztgt.phatmang
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.net.Network
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.InetAddress
@@ -13,11 +14,15 @@ object Hub {
     const val PORT = 8282
     const val GROUP_IP = "192.168.49.1" // Android always uses this address for a Wi-Fi Direct group owner
 
+    @Volatile var cellularNetwork: Network? = null
+
     val registry = Registry()
     val proxy = ProxyServer(
         registry,
         InetSocketAddress(InetAddress.getByName("0.0.0.0"), PORT),
         isLocal = { it.isLoopbackAddress || it.isSiteLocalAddress },
+        resolveHost = { host -> cellularNetwork?.getAllByName(host)?.firstOrNull() ?: InetAddress.getByName(host) },
+        bindSocket = { s -> cellularNetwork?.bindSocket(s) },
     )
 
     @Volatile var serviceOn = false

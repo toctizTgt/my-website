@@ -31,6 +31,9 @@ class ProxyServer(
     private val isLocal: (InetAddress) -> Boolean,
     /** Upstream policy: by default clients may not reach the host phone's own loopback services. */
     private val allowTarget: (InetAddress) -> Boolean = { !it.isLoopbackAddress && !it.isAnyLocalAddress },
+    /** Optional DNS resolver and socket binder (used on Android to force traffic over Mobile Data). */
+    private val resolveHost: (String) -> InetAddress = { InetAddress.getByName(it) },
+    private val bindSocket: (Socket) -> Unit = {},
 ) {
     @Volatile private var server: ServerSocket? = null
     private val pool = ThreadPoolExecutor(0, MAX_THREADS, 30, TimeUnit.SECONDS, SynchronousQueue()) { r ->
@@ -170,8 +173,9 @@ class ProxyServer(
     private fun dial(host: String, port: Int): Socket? {
         val s = Socket()
         return try {
-            val addr = InetAddress.getByName(host)
+            val addr = resolveHost(host)
             if (!allowTarget(addr)) throw IOException("blocked target")
+            bindSocket(s)
             s.tcpNoDelay = true
             s.keepAlive = true
             s.connect(InetSocketAddress(addr, port), CONNECT_TIMEOUT_MS)

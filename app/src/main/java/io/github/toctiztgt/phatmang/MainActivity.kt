@@ -31,7 +31,6 @@ import android.widget.Toast
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
-import java.net.URLEncoder
 
 class MainActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
@@ -44,8 +43,7 @@ class MainActivity : Activity() {
     private lateinit var connProxy: TextView
     private lateinit var connPac: TextView
     private lateinit var qrWifiImg: ImageView
-    private lateinit var qrPortalImg: ImageView
-    private lateinit var qrPortalCol: LinearLayout
+    private lateinit var qrHint: TextView
     private lateinit var nameInput: EditText
     private lateinit var passInput: EditText
     private lateinit var bandSpinner: Spinner
@@ -58,7 +56,6 @@ class MainActivity : Activity() {
     private var lastSampleAt = 0L
     private var prevBytes = emptyMap<String, Long>()
     private var lastQrWifi = ""
-    private var lastQrPortal = ""
 
     private val refreshTick = object : Runnable {
         override fun run() {
@@ -191,11 +188,12 @@ class MainActivity : Activity() {
         val total = devices.sumOf { it.total }
         val totalSpeed = speeds.values.sum()
         val capText = if (Hub.limitBytes() > 0) " / ${fmtBytes(Hub.limitBytes())}" else ""
+        val netText = if (Hub.cellularNetwork != null) "4G/5G: Có" else "4G/5G: Chưa có"
 
         statusLine.text = Hub.status
         val isErr = Hub.serviceOn && !Hub.running && (Hub.status.contains("tắt") || Hub.status.contains("Vị trí") || Hub.status.contains("Không") || Hub.status.contains("lỗi"))
         statusLine.setTextColor(if (Hub.running) GREEN else if (isErr) RED else if (Hub.serviceOn) INK else MUTED)
-        summaryLine.text = "${devices.size} thiết bị ($active đang dùng) · ${fmtSpeed(totalSpeed)} · ${fmtBytes(total)}$capText"
+        summaryLine.text = "$netText · ${devices.size} máy ($active đang dùng) · ${fmtSpeed(totalSpeed)} · ${fmtBytes(total)}$capText"
 
         toggleBtn.text = if (Hub.serviceOn) "Dừng phát" else "Bắt đầu phát"
         toggleBtn.background = pill(if (Hub.serviceOn) RED else INK, 8)
@@ -215,17 +213,12 @@ class MainActivity : Activity() {
                 lastQrWifi = wifiPayload
                 qrWifiImg.setImageBitmap(makeQr(wifiPayload))
             }
-            val code = Hub.registry.accessCode
-            if (code.isNotEmpty()) {
-                qrPortalCol.visibility = View.VISIBLE
-                val portalUrl = "http://$ip:${Hub.PORT}/?code=${URLEncoder.encode(code, "UTF-8")}"
-                if (portalUrl != lastQrPortal) {
-                    lastQrPortal = portalUrl
-                    qrPortalImg.setImageBitmap(makeQr(portalUrl))
-                }
+            val codeNote = if (Hub.registry.accessCode.isNotEmpty() && Hub.registry.whitelistOnly) {
+                " rồi mở http://$ip:${Hub.PORT} nhập mã ${Hub.registry.accessCode}"
             } else {
-                qrPortalCol.visibility = View.GONE
+                ""
             }
+            qrHint.text = "Quét QR để vào Wi-Fi, sau đó đặt Proxy $ip:${Hub.PORT}$codeNote"
         }
 
         deviceList.removeAllViews()
@@ -348,17 +341,23 @@ class MainActivity : Activity() {
             connProxy = copyRow("Proxy thủ công", this)
             connPac = copyRow("Proxy tự động (PAC)", this)
 
-            val qrRow = LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.HORIZONTAL
+            val qrCol = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
                 setPadding(0, dp(10), 0, dp(2))
             }
-            qrWifiImg = ImageView(this@MainActivity)
-            qrPortalImg = ImageView(this@MainActivity)
-            qrRow.addView(qrCol("1. Quét vào Wi-Fi", qrWifiImg))
-            qrPortalCol = qrCol("2. Quét vào mạng nhanh", qrPortalImg)
-            qrRow.addView(qrPortalCol)
-            addView(qrRow)
+            qrWifiImg = ImageView(this@MainActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(156), dp(156))
+            }
+            qrHint = TextView(this@MainActivity).apply {
+                textSize = 12f
+                setTextColor(MUTED)
+                gravity = Gravity.CENTER
+                setPadding(0, dp(6), 0, 0)
+            }
+            qrCol.addView(qrWifiImg)
+            qrCol.addView(qrHint)
+            addView(qrCol)
         }
         root.addView(connBox)
 
@@ -553,20 +552,6 @@ class MainActivity : Activity() {
         setColor(fill)
         cornerRadius = dp(radiusDp).toFloat()
         if (stroke != null) setStroke(dp(1), stroke)
-    }
-
-    private fun qrCol(caption: String, img: ImageView) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
-        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        img.layoutParams = LinearLayout.LayoutParams(dp(132), dp(132))
-        addView(img)
-        addView(TextView(this@MainActivity).apply {
-            text = caption
-            textSize = 12f
-            setTextColor(MUTED)
-            setPadding(0, dp(4), 0, 0)
-        })
     }
 
     private fun makeQr(content: String): Bitmap {

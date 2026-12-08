@@ -13,6 +13,10 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
 import android.location.LocationManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.wifi.WifiManager
 import android.net.wifi.p2p.WifiP2pConfig
 import android.net.wifi.p2p.WifiP2pManager
@@ -31,8 +35,19 @@ class HotspotService : Service(), WifiP2pManager.ChannelListener {
     private var channel: WifiP2pManager.Channel? = null
     private var wake: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
+    private var cm: ConnectivityManager? = null
     private var createdAt = 0L
     private var tick = 0
+
+    private val cellularCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            Hub.cellularNetwork = network
+        }
+
+        override fun onLost(network: Network) {
+            if (Hub.cellularNetwork == network) Hub.cellularNetwork = null
+        }
+    }
 
     override fun onBind(intent: Intent?) = null
 
@@ -55,6 +70,14 @@ class HotspotService : Service(), WifiP2pManager.ChannelListener {
             .apply { setReferenceCounted(false); acquire() }
 
         Hub.startProxy()
+        cm = getSystemService(ConnectivityManager::class.java)
+        runCatching {
+            val req = NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            cm?.requestNetwork(req, cellularCallback)
+        }
         p2p = getSystemService(WifiP2pManager::class.java)
         channel = p2p.initialize(this, mainLooper, this)
         // WIFI_P2P_STATE_CHANGED is sticky, so registering immediately tells us whether we can create the group.
@@ -79,6 +102,8 @@ class HotspotService : Service(), WifiP2pManager.ChannelListener {
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
         runCatching { unregisterReceiver(receiver) }
+        runCatching { cm?.unregisterNetworkCallback(cellularCallback) }
+        Hub.cellularNetwork = null
         channel?.let { ch ->
             val done = object : WifiP2pManager.ActionListener {
                 override fun onSuccess() = ch.close()
