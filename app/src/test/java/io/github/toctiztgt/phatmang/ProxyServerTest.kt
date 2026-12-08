@@ -69,6 +69,20 @@ class ProxyServerTest {
         }
     }
 
+    @Test
+    fun qrGetCodeLogsInDevice() {
+        val reg = Registry().apply { accessCode = "778899" }
+        val proxy = ProxyServer(reg, InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), isLocal = { true })
+        proxy.start()
+        try {
+            val resp = raw("127.0.0.1", proxy.port, "GET /?code=778899 HTTP/1.1\r\nHost: 127.0.0.1:${proxy.port}\r\n\r\n")
+            assertTrue(resp.contains("Đã vào mạng"))
+            assertEquals(Access.ALLOWED, reg.devices["127.0.0.1"]?.access)
+        } finally {
+            proxy.stop()
+        }
+    }
+
     private fun raw(host: String, port: Int, req: String): String = Socket(host, port).use { s ->
         s.soTimeout = 3000
         s.getOutputStream().write(req.toByteArray(UTF_8))

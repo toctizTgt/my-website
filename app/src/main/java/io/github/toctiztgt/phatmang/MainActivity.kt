@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -20,12 +21,17 @@ import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import java.net.URLEncoder
 
 class MainActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
@@ -37,13 +43,22 @@ class MainActivity : Activity() {
     private lateinit var connPass: TextView
     private lateinit var connProxy: TextView
     private lateinit var connPac: TextView
+    private lateinit var qrWifiImg: ImageView
+    private lateinit var qrPortalImg: ImageView
+    private lateinit var qrPortalCol: LinearLayout
     private lateinit var nameInput: EditText
     private lateinit var passInput: EditText
     private lateinit var bandSpinner: Spinner
     private lateinit var codeInput: EditText
+    private lateinit var limitInput: EditText
     private lateinit var whitelistSwitch: Switch
     private lateinit var deviceList: LinearLayout
     private lateinit var emptyDevices: TextView
+
+    private var lastSampleAt = 0L
+    private var prevBytes = emptyMap<String, Long>()
+    private var lastQrWifi = ""
+    private var lastQrPortal = ""
 
     private val refreshTick = object : Runnable {
         override fun run() {
@@ -128,7 +143,18 @@ class MainActivity : Activity() {
     private fun saveAccessCode() {
         Hub.registry.accessCode = codeInput.text.toString().trim()
         Hub.save()
+        renderLive()
         Toast.makeText(this, "Đã cập nhật mã truy cập cho máy mới. Máy đã duyệt không bị ngắt.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun saveLimit() {
+        val mb = limitInput.text.toString().trim().toLongOrNull() ?: 0L
+        Hub.limitMb = mb.coerceAtLeast(0L)
+        limitInput.setText(Hub.limitMb.toString())
+        Hub.save()
+        renderLive()
+        val msg = if (Hub.limitMb > 0) "Sẽ tự tắt khi tổng dùng quá ${fmtBytes(Hub.limitBytes())}." else "Đã tắt giới hạn dung lượng."
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     }
 
     private fun loadInputs() {
@@ -142,34 +168,72 @@ class MainActivity : Activity() {
             },
         )
         codeInput.setText(Hub.registry.accessCode)
+        limitInput.setText(Hub.limitMb.toString())
         whitelistSwitch.isChecked = Hub.registry.whitelistOnly
     }
 
     private fun renderLive() {
+        val now = System.currentTimeMillis()
+        val dtSec = if (lastSampleAt > 0L) ((now - lastSampleAt) / 1000.0).coerceAtLeast(0.5) else 0.0
         val devices = Hub.registry.ranked()
+        val speeds = if (dtSec > 0.0) {
+            devices.associate { d ->
+                val prev = prevBytes[d.ip] ?: d.total
+                d.ip to ((d.total - prev).coerceAtLeast(0L) / dtSec).toLong()
+            }
+        } else {
+            emptyMap()
+        }
+        lastSampleAt = now
+        prevBytes = devices.associate { it.ip to it.total }
+
         val active = devices.count { it.active }
         val total = devices.sumOf { it.total }
+        val totalSpeed = speeds.values.sum()
+        val capText = if (Hub.limitBytes() > 0) " / ${fmtBytes(Hub.limitBytes())}" else ""
 
         statusLine.text = Hub.status
         val isErr = Hub.serviceOn && !Hub.running && (Hub.status.contains("tắt") || Hub.status.contains("Vị trí") || Hub.status.contains("Không") || Hub.status.contains("lỗi"))
         statusLine.setTextColor(if (Hub.running) GREEN else if (isErr) RED else if (Hub.serviceOn) INK else MUTED)
-        summaryLine.text = "${devices.size} thiết bị ($active đang dùng) · ${Hub.p2pClients} máy Wi-Fi · ${fmtBytes(total)}"
+        summaryLine.text = "${devices.size} thiết bị ($active đang dùng) · ${fmtSpeed(totalSpeed)} · ${fmtBytes(total)}$capText"
 
         toggleBtn.text = if (Hub.serviceOn) "Dừng phát" else "Bắt đầu phát"
         toggleBtn.background = pill(if (Hub.serviceOn) RED else INK, 8)
 
         connBox.visibility = if (Hub.running) View.VISIBLE else View.GONE
-        connSsid.text = Hub.displaySsid()
-        connPass.text = Hub.displayPass()
-        connProxy.text = "${Hub.displayIp()}:${Hub.PORT}"
-        connPac.text = "http://${Hub.displayIp()}:${Hub.PORT}/proxy.pac"
+        if (Hub.running) {
+            val ssid = Hub.displaySsid()
+            val pass = Hub.displayPass()
+            val ip = Hub.displayIp()
+            connSsid.text = ssid
+            connPass.text = pass
+            connProxy.text = "$ip:${Hub.PORT}"
+            connPac.text = "http://$ip:${Hub.PORT}/proxy.pac"
+
+            val wifiPayload = "WIFI:T:WPA;S:${escapeQr(ssid)};P:${escapeQr(pass)};;"
+            if (wifiPayload != lastQrWifi) {
+                lastQrWifi = wifiPayload
+                qrWifiImg.setImageBitmap(makeQr(wifiPayload))
+            }
+            val code = Hub.registry.accessCode
+            if (code.isNotEmpty()) {
+                qrPortalCol.visibility = View.VISIBLE
+                val portalUrl = "http://$ip:${Hub.PORT}/?code=${URLEncoder.encode(code, "UTF-8")}"
+                if (portalUrl != lastQrPortal) {
+                    lastQrPortal = portalUrl
+                    qrPortalImg.setImageBitmap(makeQr(portalUrl))
+                }
+            } else {
+                qrPortalCol.visibility = View.GONE
+            }
+        }
 
         deviceList.removeAllViews()
         emptyDevices.visibility = if (devices.isEmpty()) View.VISIBLE else View.GONE
-        devices.forEachIndexed { idx, d -> deviceList.addView(deviceRow(d, isTop = idx == 0 && d.total > 0)) }
+        devices.forEachIndexed { idx, d -> deviceList.addView(deviceRow(d, isTop = idx == 0 && d.total > 0, speed = speeds[d.ip] ?: 0L)) }
     }
 
-    private fun deviceRow(d: Device, isTop: Boolean): View {
+    private fun deviceRow(d: Device, isTop: Boolean, speed: Long): View {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = cardBg()
@@ -213,7 +277,8 @@ class MainActivity : Activity() {
         top.addView(state)
 
         val meta = TextView(this).apply {
-            text = "${d.ip} · ↓ ${fmtBytes(d.down.get())} · ↑ ${fmtBytes(d.up.get())} · Tổng ${fmtBytes(d.total)}"
+            val spd = if (speed > 0) " · ${fmtSpeed(speed)}" else ""
+            text = "${d.ip}$spd · ↓ ${fmtBytes(d.down.get())} · ↑ ${fmtBytes(d.up.get())} · Tổng ${fmtBytes(d.total)}"
             textSize = 13f
             typeface = Typeface.MONOSPACE
             setTextColor(MUTED)
@@ -282,11 +347,23 @@ class MainActivity : Activity() {
             connPass = copyRow("Mật khẩu Wi-Fi", this)
             connProxy = copyRow("Proxy thủ công", this)
             connPac = copyRow("Proxy tự động (PAC)", this)
+
+            val qrRow = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(0, dp(10), 0, dp(2))
+            }
+            qrWifiImg = ImageView(this@MainActivity)
+            qrPortalImg = ImageView(this@MainActivity)
+            qrRow.addView(qrCol("1. Quét vào Wi-Fi", qrWifiImg))
+            qrPortalCol = qrCol("2. Quét vào mạng nhanh", qrPortalImg)
+            qrRow.addView(qrPortalCol)
+            addView(qrRow)
         }
         root.addView(connBox)
 
-        // Access control & smart password
-        root.addView(sectionTitle("Quyền truy cập & Mã vào mạng"))
+        // Access control, smart password & data cap
+        root.addView(sectionTitle("Quyền truy cập & Giới hạn"))
         root.addView(card().apply {
             whitelistSwitch = Switch(this@MainActivity).apply {
                 text = "Chỉ cho phép thiết bị trong Whitelist"
@@ -309,10 +386,22 @@ class MainActivity : Activity() {
                 hint = "Để trống nếu chỉ duyệt tay"
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
-            val applyCode = smallBtn("Đổi mã", INK) { saveAccessCode() }
             row.addView(codeInput)
-            row.addView(applyCode)
+            row.addView(smallBtn("Đổi mã", INK) { saveAccessCode() })
             addView(row)
+
+            addView(label("Tự ngắt khi tổng dùng quá (MB, 0 = tắt; 3072 = 3 GB)"))
+            val limRow = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            limitInput = input(InputType.TYPE_CLASS_NUMBER).apply {
+                hint = "3072"
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            limRow.addView(limitInput)
+            limRow.addView(smallBtn("Lưu", INK) { saveLimit() })
+            addView(limRow)
         })
 
         // Wi-Fi settings
@@ -465,6 +554,35 @@ class MainActivity : Activity() {
         cornerRadius = dp(radiusDp).toFloat()
         if (stroke != null) setStroke(dp(1), stroke)
     }
+
+    private fun qrCol(caption: String, img: ImageView) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        img.layoutParams = LinearLayout.LayoutParams(dp(132), dp(132))
+        addView(img)
+        addView(TextView(this@MainActivity).apply {
+            text = caption
+            textSize = 12f
+            setTextColor(MUTED)
+            setPadding(0, dp(4), 0, 0)
+        })
+    }
+
+    private fun makeQr(content: String): Bitmap {
+        val size = dp(132).coerceAtLeast(240)
+        val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, size, size, mapOf(EncodeHintType.MARGIN to 1))
+        val pixels = IntArray(size * size)
+        for (y in 0 until size) {
+            val offset = y * size
+            for (x in 0 until size) {
+                pixels[offset + x] = if (matrix[x, y]) INK else Color.WHITE
+            }
+        }
+        return Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+    }
+
+    private fun escapeQr(s: String) = s.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace(":", "\\:")
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 

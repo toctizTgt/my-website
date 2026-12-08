@@ -201,7 +201,16 @@ class ProxyServer(
                 val error = registry.login(dev.ip, form["code"].orEmpty(), form["name"].orEmpty())
                 respond(c, 200, "OK", page(dev, local, error ?: "Đã vào mạng. Giờ bạn có thể dùng Internet."))
             }
-            route == "/" -> respond(c, 200, "OK", page(dev, local, null))
+            route == "/" || route == "/login" -> {
+                val query = path.substringAfter('?', "")
+                val code = if (query.isNotEmpty()) parseForm(query)["code"] else null
+                val msg = if (!code.isNullOrEmpty() && !registry.allowed(dev)) {
+                    registry.login(dev.ip, code, "") ?: "Đã vào mạng. Giờ bạn có thể dùng Internet."
+                } else {
+                    null
+                }
+                respond(c, 200, "OK", page(dev, local, msg))
+            }
             else -> respond(c, 404, "Not Found", text("Không tìm thấy."))
         }
     }

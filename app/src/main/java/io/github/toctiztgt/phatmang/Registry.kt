@@ -66,6 +66,8 @@ class Registry {
 
     fun resetStats() = devices.values.forEach { it.up.set(0); it.down.set(0) }
 
+    fun totalBytes() = devices.values.sumOf { it.total }
+
     /** Returns null on success, otherwise a message for the portal. Changing [accessCode] never affects ALLOWED devices. */
     fun login(ip: String, code: String, name: String): String? {
         val d = touch(ip)
@@ -103,3 +105,5 @@ fun fmtBytes(n: Long): String = when {
     n < 1024L * 1024 * 1024 -> String.format(Locale.ROOT, "%.1f MB", n / 1048576.0)
     else -> String.format(Locale.ROOT, "%.2f GB", n / 1073741824.0)
 }
+
+fun fmtSpeed(bytesPerSec: Long): String = "${fmtBytes(bytesPerSec.coerceAtLeast(0))}/s"

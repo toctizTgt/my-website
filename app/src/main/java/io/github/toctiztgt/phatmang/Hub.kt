@@ -27,6 +27,7 @@ object Hub {
     @Volatile var actualSsid = ""
     @Volatile var actualPass = ""
     @Volatile var actualIp = GROUP_IP
+    @Volatile var limitMb = 3072L
 
     var name = "PhatMang"
     var wifiPass = ""
@@ -40,6 +41,8 @@ object Hub {
     fun displaySsid() = actualSsid.ifEmpty { ssid() }
     fun displayPass() = actualPass.ifEmpty { wifiPass }
     fun displayIp() = actualIp.ifEmpty { GROUP_IP }
+    fun limitBytes() = if (limitMb > 0) limitMb * 1024L * 1024L else 0L
+    fun overLimit() = limitBytes() > 0 && registry.totalBytes() >= limitBytes()
 
     @Synchronized
     fun init(ctx: Context) {
@@ -70,6 +73,7 @@ object Hub {
             .putString("devices", arr.toString())
             .putString("name", name).putString("pass", wifiPass).putString("tag", tag).putInt("band", band)
             .putString("code", registry.accessCode).putBoolean("whitelist", registry.whitelistOnly)
+            .putLong("limit_mb", limitMb)
             .apply()
     }
 
@@ -80,6 +84,7 @@ object Hub {
         band = prefs.getInt("band", 0)
         registry.accessCode = prefs.getString("code", null) ?: random(6, "0123456789")
         registry.whitelistOnly = prefs.getBoolean("whitelist", true)
+        limitMb = prefs.getLong("limit_mb", 3072L)
         val arr = runCatching { JSONArray(prefs.getString("devices", "[]")) }.getOrDefault(JSONArray())
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue

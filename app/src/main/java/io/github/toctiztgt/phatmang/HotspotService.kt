@@ -128,6 +128,18 @@ class HotspotService : Service(), WifiP2pManager.ChannelListener {
     private val ticker = object : Runnable {
         override fun run() {
             tick++
+            if (Hub.overLimit()) {
+                val nm = getSystemService(NotificationManager::class.java)
+                val alert = Notification.Builder(this@HotspotService, CHANNEL)
+                    .setSmallIcon(R.drawable.ic_stat)
+                    .setContentTitle("Đã tự tắt phát mạng")
+                    .setContentText("Tổng lưu lượng đã đạt giới hạn ${fmtBytes(Hub.limitBytes())}.")
+                    .setAutoCancel(true)
+                    .build()
+                nm.notify(LIMIT_NOTIFICATION_ID, alert)
+                stopSelf()
+                return
+            }
             if (!Hub.proxy.alive) Hub.startProxy()
             if (tick % 3 == 0) refreshGroup()
             if (tick % 6 == 0) Hub.save()
@@ -258,6 +270,7 @@ class HotspotService : Service(), WifiP2pManager.ChannelListener {
         const val ACTION_RESTART = "restart"
         private const val CHANNEL = "hotspot"
         private const val NOTIFICATION_ID = 1
+        private const val LIMIT_NOTIFICATION_ID = 2
         private const val TICK_MS = 5000L
         private const val CREATE_TIMEOUT_MS = 20_000L
 

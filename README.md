@@ -3,6 +3,9 @@
 Ứng dụng Android **không cần root** giúp phát mạng qua **Wi-Fi Direct + HTTP/CONNECT Proxy** kèm quản lý thiết bị, whitelist, thống kê lưu lượng và đổi mã truy cập không ngắt kết nối cũ.
 
 ## Tính năng
+- **2 mã QR kết nối nhanh:** QR 1 quét để vào Wi-Fi (`WIFI:T:WPA;...`), QR 2 quét để tự động nhập mã truy cập qua portal (`http://<IP>:8282/?code=...`).
+- **Tự ngắt khi vượt giới hạn (mặc định 3 GB):** Tuỳ chỉnh giới hạn tổng dung lượng (MB, `0` để tắt); chạm mức sẽ tự tắt phát mạng và gửi thông báo.
+- **Tốc độ mạng trực tiếp (`KB/s`, `MB/s`):** Hiển thị tốc độ hiện tại cho tổng hệ thống và từng thiết bị.
 - **Xem thiết bị kết nối:** Hiển thị IP, tên thiết bị, trạng thái hoạt động trực tiếp (`●`) và số lượng máy Wi-Fi Direct.
 - **Whitelist & Duyệt tay / Mã truy cập:** Chỉ cho phép thiết bị được duyệt hoặc nhập đúng mã tại trang portal `http://192.168.49.1:8282`.
 - **Thống kê thiết bị dùng nhiều mạng nhất:** Đếm chính xác byte tải xuống (`↓`) / tải lên (`↑`) theo từng thiết bị và tự động xếp hạng thiết bị tốn data nhất lên đầu.
