@@ -17,13 +17,16 @@ object Hub {
     val proxy = ProxyServer(
         registry,
         InetSocketAddress(InetAddress.getByName("0.0.0.0"), PORT),
-        isLocal = { it.isLoopbackAddress || it.hostAddress?.startsWith("192.168.49.") == true },
+        isLocal = { it.isLoopbackAddress || it.isSiteLocalAddress },
     )
 
     @Volatile var serviceOn = false
     @Volatile var running = false
     @Volatile var status = "Đã tắt"
     @Volatile var p2pClients = 0
+    @Volatile var actualSsid = ""
+    @Volatile var actualPass = ""
+    @Volatile var actualIp = GROUP_IP
 
     var name = "PhatMang"
     var wifiPass = ""
@@ -34,6 +37,9 @@ object Hub {
     private val rnd = SecureRandom()
 
     fun ssid() = "DIRECT-$tag-$name"
+    fun displaySsid() = actualSsid.ifEmpty { ssid() }
+    fun displayPass() = actualPass.ifEmpty { wifiPass }
+    fun displayIp() = actualIp.ifEmpty { GROUP_IP }
 
     @Synchronized
     fun init(ctx: Context) {

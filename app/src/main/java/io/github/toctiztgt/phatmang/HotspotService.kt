@@ -12,6 +12,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
+import android.location.LocationManager
 import android.net.wifi.WifiManager
 import android.net.wifi.p2p.WifiP2pConfig
 import android.net.wifi.p2p.WifiP2pManager
@@ -63,6 +64,7 @@ class HotspotService : Service(), WifiP2pManager.ChannelListener {
         }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
         else registerReceiver(receiver, filter)
+        createGroup()
         main.postDelayed(ticker, TICK_MS)
     }
 
@@ -89,6 +91,9 @@ class HotspotService : Service(), WifiP2pManager.ChannelListener {
         Hub.running = false
         Hub.serviceOn = false
         Hub.p2pClients = 0
+        Hub.actualSsid = ""
+        Hub.actualPass = ""
+        Hub.actualIp = Hub.GROUP_IP
         Hub.status = "Đã tắt"
         Hub.save()
         wake?.release()
@@ -136,17 +141,32 @@ class HotspotService : Service(), WifiP2pManager.ChannelListener {
     }
 
     @SuppressLint("MissingPermission") // granted by MainActivity before the service is started
-    private fun createGroup() {
+    private fun createGroup(forceBand: Int? = null) {
+        val wifi = applicationContext.getSystemService(WifiManager::class.java)
+        if (!wifi.isWifiEnabled) {
+            Hub.running = false
+            Hub.status = "Wi-Fi đang tắt. Hãy bật Wi-Fi để phát mạng."
+            return
+        }
+        if (Build.VERSION.SDK_INT < 33) {
+            val lm = getSystemService(LocationManager::class.java)
+            if (!lm.isLocationEnabled) {
+                Hub.running = false
+                Hub.status = "Hãy bật Vị trí (GPS) để Android cho phép tạo Wi-Fi Direct."
+                return
+            }
+        }
         val ch = channel ?: return
         main.removeCallbacks(retry)
         createdAt = System.currentTimeMillis()
         Hub.running = false
         Hub.status = "Đang tạo mạng…"
+        val useBand = forceBand ?: Hub.band
         val config = try {
             WifiP2pConfig.Builder()
                 .setNetworkName(Hub.ssid())
                 .setPassphrase(Hub.wifiPass)
-                .setGroupOperatingBand(Hub.band)
+                .setGroupOperatingBand(useBand)
                 .enablePersistentMode(false)
                 .build()
         } catch (e: IllegalArgumentException) {
@@ -155,17 +175,24 @@ class HotspotService : Service(), WifiP2pManager.ChannelListener {
         }
         // Remove any stale group first; createGroup fails with BUSY otherwise.
         p2p.removeGroup(ch, object : WifiP2pManager.ActionListener {
-            override fun onSuccess() = create(ch, config)
-            override fun onFailure(reason: Int) = create(ch, config)
+            override fun onSuccess() = create(ch, config, useBand)
+            override fun onFailure(reason: Int) = create(ch, config, useBand)
         })
     }
 
     @SuppressLint("MissingPermission")
-    private fun create(ch: WifiP2pManager.Channel, config: WifiP2pConfig) {
+    private fun create(ch: WifiP2pManager.Channel, config: WifiP2pConfig, useBand: Int) {
         try {
             p2p.createGroup(ch, config, object : WifiP2pManager.ActionListener {
-                override fun onSuccess() { main.postDelayed({ refreshGroup() }, 1500) }
-                override fun onFailure(reason: Int) = failed(reasonText(reason))
+                override fun onSuccess() { main.postDelayed({ refreshGroup() }, 1200) }
+                override fun onFailure(reason: Int) {
+                    if (reason == WifiP2pManager.ERROR && useBand != WifiP2pConfig.GROUP_OWNER_BAND_2GHZ) {
+                        // Some chips reject AUTO/5GHz; fall back to 2.4GHz automatically.
+                        main.postDelayed({ createGroup(WifiP2pConfig.GROUP_OWNER_BAND_2GHZ) }, 1000)
+                    } else {
+                        failed(reasonText(reason))
+                    }
+                }
             })
         } catch (e: SecurityException) {
             failed("thiếu quyền Wi-Fi Direct")
@@ -188,11 +215,18 @@ class HotspotService : Service(), WifiP2pManager.ChannelListener {
                 if (g != null && g.isGroupOwner) {
                     Hub.running = true
                     Hub.p2pClients = g.clientList.size
+                    Hub.actualSsid = g.networkName.orEmpty()
+                    Hub.actualPass = g.passphrase.orEmpty()
                     Hub.status = "Đang phát"
+                    p2p.requestConnectionInfo(ch) { info ->
+                        info?.groupOwnerAddress?.hostAddress?.let { Hub.actualIp = it }
+                    }
                 } else {
                     if (Hub.running) Hub.status = "Mạng bị ngắt, đang tạo lại…"
                     Hub.running = false
                     Hub.p2pClients = 0
+                    Hub.actualSsid = ""
+                    Hub.actualPass = ""
                     ensureGroup()
                 }
             }

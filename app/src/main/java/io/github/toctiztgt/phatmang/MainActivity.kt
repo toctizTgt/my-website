@@ -151,17 +151,18 @@ class MainActivity : Activity() {
         val total = devices.sumOf { it.total }
 
         statusLine.text = Hub.status
-        statusLine.setTextColor(if (Hub.running) GREEN else if (Hub.serviceOn) INK else MUTED)
+        val isErr = Hub.serviceOn && !Hub.running && (Hub.status.contains("tắt") || Hub.status.contains("Vị trí") || Hub.status.contains("Không") || Hub.status.contains("lỗi"))
+        statusLine.setTextColor(if (Hub.running) GREEN else if (isErr) RED else if (Hub.serviceOn) INK else MUTED)
         summaryLine.text = "${devices.size} thiết bị ($active đang dùng) · ${Hub.p2pClients} máy Wi-Fi · ${fmtBytes(total)}"
 
         toggleBtn.text = if (Hub.serviceOn) "Dừng phát" else "Bắt đầu phát"
         toggleBtn.background = pill(if (Hub.serviceOn) RED else INK, 8)
 
-        connBox.visibility = if (Hub.serviceOn) View.VISIBLE else View.GONE
-        connSsid.text = Hub.ssid()
-        connPass.text = Hub.wifiPass
-        connProxy.text = "${Hub.GROUP_IP}:${Hub.PORT}"
-        connPac.text = "http://${Hub.GROUP_IP}:${Hub.PORT}/proxy.pac"
+        connBox.visibility = if (Hub.running) View.VISIBLE else View.GONE
+        connSsid.text = Hub.displaySsid()
+        connPass.text = Hub.displayPass()
+        connProxy.text = "${Hub.displayIp()}:${Hub.PORT}"
+        connPac.text = "http://${Hub.displayIp()}:${Hub.PORT}/proxy.pac"
 
         deviceList.removeAllViews()
         emptyDevices.visibility = if (devices.isEmpty()) View.VISIBLE else View.GONE
